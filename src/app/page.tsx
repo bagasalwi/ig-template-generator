@@ -1,65 +1,142 @@
-import Image from "next/image";
+"use client";
+
+import React, { useState, useRef, useCallback } from "react";
+import { toJpeg } from "html-to-image";
+import { Canvas } from "@/components/Canvas";
+import { ControlPanel } from "@/components/ControlPanel";
 
 export default function Home() {
+  const [title, setTitle] = useState(
+    "MC Bakal Bisa Gunain Power Godzilla? Toho Umumkan Anime Baru Godzila"
+  );
+  const [source, setSource] = useState("x (toho)");
+  const [showNewsBadge, setShowNewsBadge] = useState(true);
+  const [newsBadgeText, setNewsBadgeText] = useState("News");
+  const [imageSrc, setImageSrc] = useState<string | null>(null);
+  const [logoSrc, setLogoSrc] = useState<string | null>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        setImageSrc(event.target?.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        setLogoSrc(event.target?.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleExport = useCallback(async () => {
+    if (canvasRef.current) {
+      try {
+        // Helper to fetch font and convert to base64
+        const fetchFontAsBase64 = async (url: string) => {
+          const response = await fetch(url);
+          const blob = await response.blob();
+          return new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result as string);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+        };
+
+        // Fetch all required fonts
+        const [regular, bold, black] = await Promise.all([
+          fetchFontAsBase64("/fonts/Inter-Regular.ttf"),
+          fetchFontAsBase64("/fonts/Inter-Bold.ttf"),
+          fetchFontAsBase64("/fonts/Inter-Black.ttf"),
+        ]);
+
+        // Construct CSS with base64 fonts
+        const fontEmbedCSS = `
+          @font-face {
+            font-family: 'Inter';
+            font-style: normal;
+            font-weight: 400;
+            src: url('${regular}') format('truetype');
+          }
+          @font-face {
+            font-family: 'Inter';
+            font-style: normal;
+            font-weight: 700;
+            src: url('${bold}') format('truetype');
+          }
+          @font-face {
+            font-family: 'Inter';
+            font-style: normal;
+            font-weight: 900;
+            src: url('${black}') format('truetype');
+          }
+        `;
+
+        const dataUrl = await toJpeg(canvasRef.current, {
+          cacheBust: true,
+          quality: 1.0,
+          pixelRatio: 3,
+          skipFonts: true, // Skip internal font parsing to avoid errors
+          fontEmbedCSS, // Use our manually constructed CSS
+          filter: (node: any) => {
+            // Exclude script tags which might cause font parsing errors
+            if (node.tagName === "SCRIPT") return false;
+            return true;
+          },
+        });
+        const link = document.createElement("a");
+        link.download = "instagram-template.jpeg";
+        link.href = dataUrl;
+        link.click();
+      } catch (err) {
+        console.error("Failed to export image", err);
+      }
+    }
+  }, [canvasRef]);
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <main className="flex h-screen w-full flex-col md:flex-row bg-gray-50 overflow-hidden">
+      {/* Left Panel - Controls */}
+      <div className="w-full md:w-[400px] flex-shrink-0 p-6 h-[40%] md:h-full overflow-y-auto border-b md:border-b-0 md:border-r border-gray-200 bg-white z-10">
+        <ControlPanel
+          title={title}
+          setTitle={setTitle}
+          source={source}
+          setSource={setSource}
+          showNewsBadge={showNewsBadge}
+          setShowNewsBadge={setShowNewsBadge}
+          newsBadgeText={newsBadgeText}
+          setNewsBadgeText={setNewsBadgeText}
+          onImageUpload={handleImageUpload}
+          onLogoUpload={handleLogoUpload}
+          onExport={handleExport}
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+      </div>
+
+      {/* Right Panel - Preview */}
+      <div className="flex-1 flex items-center justify-center p-4 md:p-8 bg-gray-100 overflow-auto">
+        <div className="scale-[0.3] sm:scale-[0.4] md:scale-[0.5] lg:scale-[0.6] origin-center shadow-2xl">
+          <Canvas
+            ref={canvasRef}
+            title={title}
+            source={source}
+            imageSrc={imageSrc}
+            logoSrc={logoSrc}
+            showNewsBadge={showNewsBadge}
+            newsBadgeText={newsBadgeText}
+          />
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }
